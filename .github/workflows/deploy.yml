@@ -69,6 +69,12 @@ jobs:
           ./scripts/deploy.sh ${{ github.event.inputs.environment || 'dev' }}
         env:
           AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+          BASE_URL: ${{ secrets.BASE_URL }}
+          API_KEY: ${{ secrets.API_KEY }}
+          MODEL: ${{ secrets.MODEL }}
+          EVALUATOR_BASE_URL: ${{ secrets.EVALUATOR_BASE_URL }}
+          EVALUATOR_API_KEY: ${{ secrets.EVALUATOR_API_KEY }}
+          EVALUATOR_MODEL: ${{ secrets.EVALUATOR_MODEL }}
 
       - name: Get Deployment URLs
         id: deploy_outputs
