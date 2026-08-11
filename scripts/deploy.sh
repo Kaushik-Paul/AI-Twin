@@ -16,33 +16,29 @@ if [ -f .env ]; then
   set +a
 fi
 
-# Expose provider settings to Terraform (TF_VAR_ prefix)
-if [ -n "$USE_OPENROUTER" ]; then
-  export TF_VAR_use_openrouter="$USE_OPENROUTER"
+# Expose model endpoint settings to Terraform (TF_VAR_ prefix)
+if [ -n "$BASE_URL" ]; then
+  export TF_VAR_base_url="$BASE_URL"
 fi
 
-if [ -n "$USE_EVALUATION_OPENROUTER" ]; then
-  export TF_VAR_use_evaluation_openrouter="$USE_EVALUATION_OPENROUTER"
+if [ -n "$API_KEY" ]; then
+  export TF_VAR_api_key="$API_KEY"
 fi
 
-if [ -n "$OPENROUTER_API_KEY" ]; then
-  export TF_VAR_openrouter_api_key="$OPENROUTER_API_KEY"
+if [ -n "$MODEL" ]; then
+  export TF_VAR_model="$MODEL"
 fi
 
-if [ -n "$OPENCODE_GO_API_KEY" ]; then
-  export TF_VAR_opencode_go_api_key="$OPENCODE_GO_API_KEY"
+if [ -n "$EVALUATOR_BASE_URL" ]; then
+  export TF_VAR_evaluator_base_url="$EVALUATOR_BASE_URL"
 fi
 
-if [ -n "$OPENCODE_GO_MODEL" ]; then
-  export TF_VAR_opencode_go_model="$OPENCODE_GO_MODEL"
+if [ -n "$EVALUATOR_API_KEY" ]; then
+  export TF_VAR_evaluator_api_key="$EVALUATOR_API_KEY"
 fi
 
-if [ -n "$OPENCODE_GO_API_STYLE" ]; then
-  export TF_VAR_opencode_go_api_style="$OPENCODE_GO_API_STYLE"
-fi
-
-if [ -n "$OPENCODE_GO_DISABLE_THINKING" ]; then
-  export TF_VAR_opencode_go_disable_thinking="$OPENCODE_GO_DISABLE_THINKING"
+if [ -n "$EVALUATOR_MODEL" ]; then
+  export TF_VAR_evaluator_model="$EVALUATOR_MODEL"
 fi
 
 # 1. Build Lambda package
