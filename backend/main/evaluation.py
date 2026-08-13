@@ -4,8 +4,10 @@ from pydantic import BaseModel
 
 from .context import EvaluationPrompt
 from .model_client import (
+    CHAT_COMPLETION_REASONING_EFFORT,
     active_chat_model_name,
     active_evaluation_model_name,
+    chat_completion_extra_body,
     create_chat_client,
     create_evaluator_client,
     parse_json_model_response,
@@ -62,6 +64,8 @@ class ChatEvaluation:
             response = self.evaluator_client.chat.completions.create(
                 model=evaluator_model_name,
                 messages=messages,
+                reasoning_effort=CHAT_COMPLETION_REASONING_EFFORT,
+                extra_body=chat_completion_extra_body(),
             )
             content = response.choices[0].message.content or ""
             return parse_json_model_response(content, Evaluation)
@@ -96,6 +100,8 @@ class ChatEvaluation:
             response = self.chat_client.chat.completions.create(
                 model=model_name,
                 messages=messages,
+                reasoning_effort=CHAT_COMPLETION_REASONING_EFFORT,
+                extra_body=chat_completion_extra_body(),
             )
             return response.choices[0].message.content
         except Exception as e:
