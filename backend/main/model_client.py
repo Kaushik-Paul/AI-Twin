@@ -2,13 +2,27 @@ import json
 import os
 from pathlib import Path
 
-from agents import Model, OpenAIChatCompletionsModel
+from agents import Model, ModelSettings, OpenAIChatCompletionsModel
 from dotenv import load_dotenv
 from openai import AsyncOpenAI, OpenAI
+from openai.types.shared import Reasoning
 from pydantic import BaseModel
 
 load_dotenv(override=True)
 load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=True)
+
+CHAT_COMPLETION_REASONING_EFFORT = "low"
+
+
+def chat_completion_extra_body() -> dict[str, object]:
+    return {"reasoning": {"effort": "none"}}
+
+
+def chat_completion_model_settings() -> ModelSettings:
+    return ModelSettings(
+        reasoning=Reasoning(effort=CHAT_COMPLETION_REASONING_EFFORT),
+        extra_body=chat_completion_extra_body(),
+    )
 
 
 def _env_required(name: str) -> str:

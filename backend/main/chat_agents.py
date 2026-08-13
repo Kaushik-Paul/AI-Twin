@@ -5,7 +5,7 @@ from agents import Agent, function_tool, set_tracing_disabled
 from typing import Optional
 from .context import ChatPrompt
 from .email_sender import MailJetEmail
-from .model_client import create_agent_model
+from .model_client import chat_completion_model_settings, create_agent_model
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -55,4 +55,5 @@ chat_agent = Agent(
     instructions=ChatPrompt.prompt(),
     tools=[record_user_details, record_unknown_question, send_resume_to_user],
     model=create_agent_model(),
+    model_settings=chat_completion_model_settings(),
 )
