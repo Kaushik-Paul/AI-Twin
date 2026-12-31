@@ -11,11 +11,11 @@ from pydantic import BaseModel
 load_dotenv(override=True)
 load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=True)
 
-CHAT_COMPLETION_REASONING_EFFORT = "low"
+CHAT_COMPLETION_REASONING_EFFORT = "none"
 
 
 def chat_completion_extra_body() -> dict[str, object]:
-    return {"reasoning": {"effort": "none"}}
+    return {"reasoning": {"effort": CHAT_COMPLETION_REASONING_EFFORT}}
 
 
 def chat_completion_model_settings() -> ModelSettings:
