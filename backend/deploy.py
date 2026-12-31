@@ -86,6 +86,7 @@ def main():
 
     # Deploy via S3 to Lambda
     region = os.getenv("DEFAULT_AWS_REGION", "ap-south-1")
+    function_name = os.getenv("LAMBDA_FUNCTION_NAME", "twin-prod-api")
     s3 = boto3.client("s3", region_name=region)
     lambda_client = boto3.client("lambda", region_name=region)
 
@@ -102,13 +103,18 @@ def main():
         print("Uploading lambda-deployment.zip to S3...")
         s3.upload_file("lambda-deployment.zip", bucket_name, key)
 
-        print("Updating Lambda function code from S3...")
+        print(f"Updating Lambda function {function_name} in {region} from S3...")
         lambda_client.update_function_code(
-            FunctionName="twin-prod-api",
+            FunctionName=function_name,
             S3Bucket=bucket_name,
             S3Key=key,
             Publish=True,
         )
+
+        print(f"Waiting for Lambda function {function_name} update to complete...")
+        waiter = lambda_client.get_waiter("function_updated_v2")
+        waiter.wait(FunctionName=function_name)
+        print(f"✓ Lambda function {function_name} updated successfully")
     finally:
         print("Cleaning up S3 object...")
         try:
