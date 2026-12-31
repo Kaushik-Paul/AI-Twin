@@ -1,5 +1,7 @@
-from .resources import resume, summary, facts, style, linkedin
 from datetime import datetime
+from typing import Optional
+
+from .resources import facts, get_resume_text, linkedin, style, summary
 
 
 full_name = facts["full_name"]
@@ -9,7 +11,8 @@ name = facts["name"]
 class ChatPrompt:
 
     @staticmethod
-    def prompt():
+    def prompt(resume_text: Optional[str] = None):
+        resume = resume_text if resume_text is not None else get_resume_text()
         return f"""
             # Your Role
             
@@ -84,7 +87,8 @@ class ChatPrompt:
 
 class EvaluationPrompt:
     @staticmethod
-    def fetch_evaluator_system_prompt():
+    def fetch_evaluator_system_prompt(resume_text: Optional[str] = None):
+        resume = resume_text if resume_text is not None else get_resume_text()
         evaluator_system_prompt = f"You are an evaluator that decides whether a response to a question is acceptable. \
         You are provided with a conversation between a User and an Agent. Your task is to decide whether the Agent's latest response is acceptable quality, with a focus on staying faithful to {full_name}'s real background, skills, and professional persona. \
         The Agent is playing the role of {full_name} and is representing {full_name} on their website. \

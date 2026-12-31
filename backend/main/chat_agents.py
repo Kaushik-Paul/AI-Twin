@@ -6,6 +6,7 @@ from typing import Optional
 from .context import ChatPrompt
 from .email_sender import MailJetEmail
 from .model_client import chat_completion_model_settings, create_agent_model
+from .resources import get_resume_text_async
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -50,9 +51,14 @@ def send_resume_to_user(email: str) -> str:
         logger.error("send_resume_to_user failed for email=%s: %s", email, str(e))
         raise
 
+async def _chat_agent_instructions(_context, _agent) -> str:
+    resume_text = await get_resume_text_async()
+    return ChatPrompt.prompt(resume_text=resume_text)
+
+
 chat_agent = Agent(
     name="Digital Twin Agent",
-    instructions=ChatPrompt.prompt(),
+    instructions=_chat_agent_instructions,
     tools=[record_user_details, record_unknown_question, send_resume_to_user],
     model=create_agent_model(),
     model_settings=chat_completion_model_settings(),
