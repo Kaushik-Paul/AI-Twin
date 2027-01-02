@@ -6,6 +6,7 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 import MarkdownMessage from './MarkdownMessage';
+import { readChatReply } from '@/lib/chatStream';
 
 interface Message {
     id: string;
@@ -71,6 +72,7 @@ export default function Twin() {
     const [messages, setMessages] = useState<Message[]>([]);
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const [status, setStatus] = useState('');
     const [sessionId, setSessionId] = useState<string>('');
     const [warmupDone, setWarmupDone] = useState(false);
     const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -143,6 +145,15 @@ export default function Twin() {
         if (overrideInput === undefined) setInput('');
         setIsLoading(true);
 
+        const replyId = `${userMessage.id}-reply`;
+        // An empty reply is removed, which brings the typing indicator back
+        const showReply = (content: string) => {
+            setMessages(prev => [
+                ...prev.filter(m => m.id !== replyId),
+                ...(content ? [{ id: replyId, role: 'assistant' as const, content, timestamp: new Date() }] : []),
+            ]);
+        };
+
         try {
             const response = await fetch(
                 `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/chat`, {
@@ -154,36 +165,23 @@ export default function Twin() {
                 body: JSON.stringify({
                     message: userMessage.content,
                     session_id: sessionId || undefined,
+                    stream: true,
                 }),
             });
 
             if (!response.ok) throw new Error('Failed to send message');
 
-            const data = await response.json();
-
+            const data = await readChatReply(response, { onText: showReply, onStatus: setStatus });
             if (!sessionId) {
                 setSessionId(data.session_id);
             }
-
-            const assistantMessage: Message = {
-                id: (Date.now() + 1).toString(),
-                role: 'assistant',
-                content: data.response,
-                timestamp: new Date(),
-            };
-
-            setMessages(prev => [...prev, assistantMessage]);
+            showReply(data.response);
         } catch (error) {
             console.error('Error:', error);
-            const errorMessage: Message = {
-                id: (Date.now() + 1).toString(),
-                role: 'assistant',
-                content: 'Sorry, I encountered an error. Please try again.',
-                timestamp: new Date(),
-            };
-            setMessages(prev => [...prev, errorMessage]);
+            showReply('Sorry, I encountered an error. Please try again.');
         } finally {
             setIsLoading(false);
+            setStatus('');
             // Refocus the input after message is sent
             setTimeout(() => {
                 inputRef.current?.focus();
@@ -363,7 +361,7 @@ export default function Twin() {
                 ))}
 
                 {/* Typing Indicator */}
-                {isLoading && (
+                {isLoading && messages.at(-1)?.role === 'user' && (
                     <div className="flex gap-3 justify-start animate-fade-in-up">
                         <div className="flex-shrink-0 pt-1">
                             <div
@@ -374,7 +372,7 @@ export default function Twin() {
                             </div>
                         </div>
                         <div className="message-bot rounded-2xl px-5 py-4">
-                            <div className="flex space-x-1.5">
+                            <div className="flex items-center space-x-1.5">
                                 <div
                                     className="w-2 h-2 rounded-full typing-dot"
                                     style={{ background: 'var(--accent)' }}
@@ -387,6 +385,11 @@ export default function Twin() {
                                     className="w-2 h-2 rounded-full typing-dot"
                                     style={{ background: 'var(--accent)' }}
                                 />
+                                {status && (
+                                    <span className="pl-1.5 text-sm" style={{ color: 'var(--text-muted)' }}>
+                                        {status}
+                                    </span>
+                                )}
                             </div>
                         </div>
                     </div>
