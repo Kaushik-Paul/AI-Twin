@@ -1,23 +1,22 @@
 from fastapi import FastAPI, HTTPException, Header, Path
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 import asyncio
 import os
 import logging
 from dotenv import load_dotenv
-from typing import Optional
+from typing import AsyncIterator, Optional
 import json
 import uuid
 from datetime import datetime
-from agents import Runner
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
-from .chat_agents import chat_agent
 from .context import ChatPrompt
 from .conversation import load_conversation, save_conversation
-from .github_projects import repair_project_links, warm_projects
+from .github_projects import warm_projects
 from .guardrails import (
     MAX_MESSAGE_CHARS,
     MESSAGE_TOO_LONG_REPLY,
@@ -26,11 +25,9 @@ from .guardrails import (
     OutputGuard,
     build_model_input,
     clean_visitor_text,
-    correction_note,
-    is_acceptable_after_retry,
-    replacement_reply,
 )
 from .model_client import active_chat_model_name
+from .replies import Emit, generate_reply
 from .resources import get_resume_text_async
 
 # Load environment variables
@@ -38,6 +35,8 @@ load_dotenv(override=True)
 
 model_name = active_chat_model_name()
 output_guard = OutputGuard(ChatPrompt.instructions())
+# asyncio keeps only weak references to tasks
+_running_replies: set[asyncio.Task] = set()
 app = FastAPI()
 USE_S3 = os.getenv("USE_S3", "false").lower() == "true"
 
@@ -59,19 +58,12 @@ app.add_middleware(
 class ChatRequest(BaseModel):
     message: str
     session_id: Optional[str] = Field(default=None, pattern=SESSION_ID_PATTERN)
+    stream: bool = False
 
 
 class ChatResponse(BaseModel):
     response: str
     session_id: str
-
-async def _generate_reply(model_input: list, chat_context: ChatContext) -> str:
-    result = await Runner.run(chat_agent, input=model_input, context=chat_context)
-    reply = result.final_output or ""
-    if isinstance(reply, dict):
-        return json.dumps(reply, ensure_ascii=False)
-    return str(reply)
-
 
 @app.get("/")
 async def root():
@@ -97,71 +89,84 @@ async def health_check():
 
 @app.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest, x_api_key: str = Header(None, alias="x-api-key")):
-    try:
-        # Validate API key if enforcement is enabled
-        if CHECK_CHAT_API_KEY:
-            if x_api_key is None or x_api_key != CHAT_ENDPOINT_API_KEY:
-                logger.warning("Unauthorized chat request: invalid API key")
-                raise HTTPException(status_code=401, detail="Invalid API key for chat endpoint")
+    """Reply as JSON, or as server-sent events when `stream` is true."""
+    if CHECK_CHAT_API_KEY and (x_api_key is None or x_api_key != CHAT_ENDPOINT_API_KEY):
+        logger.warning("Unauthorized chat request: invalid API key")
+        raise HTTPException(status_code=401, detail="Invalid API key for chat endpoint")
 
-        # Generate session ID if not provided
-        session_id = request.session_id or str(uuid.uuid4())
-
-        if len(request.message) > MAX_MESSAGE_CHARS:
-            return ChatResponse(response=MESSAGE_TOO_LONG_REPLY, session_id=session_id)
-
-        # Load conversation history
-        conversation = load_conversation(session_id)
-
-        message = clean_visitor_text(request.message)
-        chat_context = ChatContext.from_conversation(conversation, message)
-        model_input = build_model_input(conversation, message)
-
-        try:
-            assistant_response = await _generate_reply(model_input, chat_context)
-            violation = output_guard.violation(assistant_response, chat_context)
-            note = correction_note(violation, chat_context) if violation else None
-            if note:
-                logger.warning("Reply retried for session_id=%s, reason=%s", session_id, violation)
-                assistant_response = await _generate_reply(
-                    model_input + [{"role": "system", "content": note}], chat_context
-                )
-                violation = output_guard.violation(assistant_response, chat_context)
-        except Exception as e:
-            logger.error("Agent runner failed for session_id=%s: %s", session_id, str(e))
-            raise HTTPException(status_code=500, detail="Something went wrong while processing your request")
-
-        if violation and not is_acceptable_after_retry(violation):
-            logger.warning("Reply blocked for session_id=%s, reason=%s", session_id, violation)
-            assistant_response = replacement_reply(violation, chat_context)
-        assistant_response = repair_project_links(assistant_response)
-
-        conversation.append(
-            {"role": "user", "content": message, "timestamp": datetime.now().isoformat()}
+    if request.stream:
+        return StreamingResponse(
+            _stream_events(request),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
         )
-        assistant_entry = {
-            "role": "assistant",
-            "content": assistant_response,
-            "timestamp": datetime.now().isoformat(),
-        }
-        if chat_context.resume_recipient:
-            assistant_entry["resume_sent_to"] = chat_context.resume_recipient
-        if chat_context.owner_notified:
-            assistant_entry["owner_notified"] = True
-        if chat_context.visitor_message_sent:
-            assistant_entry["visitor_message_sent"] = True
-        conversation.append(assistant_entry)
-
-        # Save conversation
-        save_conversation(session_id, conversation)
-
-        return ChatResponse(response=assistant_response, session_id=session_id)
-
-    except HTTPException:
-        raise
+    try:
+        return await _answer(request, _ignore_event)
     except Exception as e:
-        logger.error("Unexpected error in chat endpoint: %s", str(e))
+        logger.error("Chat request failed: %s", str(e))
         raise HTTPException(status_code=500, detail="Something went wrong while processing your request")
+
+
+async def _ignore_event(_event: dict) -> None:
+    pass
+
+
+async def _stream_events(request: ChatRequest) -> AsyncIterator[str]:
+    """Events: delta, replace, status, then one done or error.
+
+    The work runs in its own task, so a visitor who leaves mid-reply cannot stop
+    the conversation (and its email limits) from being saved.
+    """
+    events: asyncio.Queue = asyncio.Queue()
+
+    async def work() -> None:
+        try:
+            answer = await _answer(request, events.put)
+            await events.put({"type": "done", **answer.model_dump()})
+        except Exception as e:
+            logger.error("Streamed chat request failed: %s", str(e))
+            await events.put({"type": "error"})
+        await events.put(None)
+
+    task = asyncio.create_task(work())
+    _running_replies.add(task)
+    task.add_done_callback(_running_replies.discard)
+    while (event := await events.get()) is not None:
+        yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+
+async def _answer(request: ChatRequest, emit: Emit) -> ChatResponse:
+    session_id = request.session_id or str(uuid.uuid4())
+    if len(request.message) > MAX_MESSAGE_CHARS:
+        return ChatResponse(response=MESSAGE_TOO_LONG_REPLY, session_id=session_id)
+
+    conversation = load_conversation(session_id)
+    message = clean_visitor_text(request.message)
+    chat_context = ChatContext.from_conversation(conversation, message)
+    model_input = build_model_input(conversation, message)
+
+    assistant_response = await generate_reply(
+        model_input, chat_context, output_guard, emit, session_id
+    )
+
+    conversation.append(
+        {"role": "user", "content": message, "timestamp": datetime.now().isoformat()}
+    )
+    assistant_entry = {
+        "role": "assistant",
+        "content": assistant_response,
+        "timestamp": datetime.now().isoformat(),
+    }
+    if chat_context.resume_recipient:
+        assistant_entry["resume_sent_to"] = chat_context.resume_recipient
+    if chat_context.owner_notified:
+        assistant_entry["owner_notified"] = True
+    if chat_context.visitor_message_sent:
+        assistant_entry["visitor_message_sent"] = True
+    conversation.append(assistant_entry)
+    save_conversation(session_id, conversation)
+
+    return ChatResponse(response=assistant_response, session_id=session_id)
 
 
 @app.get("/conversation/{session_id}")
