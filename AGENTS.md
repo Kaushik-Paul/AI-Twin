@@ -9,7 +9,7 @@ Guidance for coding agents working in this repository.
   - Main chat UI is in `frontend/components/twin.tsx`; markdown rendering in `frontend/components/MarkdownMessage.tsx`; theme controls in `frontend/components/ThemeProvider.tsx` and `frontend/components/ThemeToggle.tsx`; design tokens in `frontend/app/globals.css`.
 - `backend/`: Python 3.12 FastAPI app managed with `uv`.
   - `backend/main/server.py` defines the FastAPI routes (`/`, `/health`, `/chat`, `/conversation/{session_id}`).
-  - `backend/lambda_handler.py` wraps the app for AWS Lambda via Mangum (`backend.main.server`).
+  - `backend/run.sh` starts the app on AWS Lambda behind the Lambda Web Adapter, which allows streaming. `backend/lambda_handler.py` is the non-streaming Mangum entrypoint used by `terraform/`.
   - `backend/main/chat_agents.py`, `backend/main/context.py`, `backend/main/guardrails.py`, `backend/main/replies.py`, and `backend/main/model_client.py` implement the agent, prompts, input/tool/output guardrails, guarded sentence-by-sentence streaming, and the OpenAI-compatible model client.
   - `backend/main/conversation.py`, `backend/main/resources.py`, `backend/main/email_sender.py`, and `backend/main/constants.py` handle S3/local memory, profile loading, and Mailjet notifications/resume delivery.
   - `backend/data/` holds user-owned profile source files (`resume.pdf`, `linkedin.pdf`, `summary.txt`, `style.txt`, `facts.json`).
@@ -69,6 +69,7 @@ After validating and merging code changes to `master`, automatically deploy the 
 - **Both frontend and backend changed**: run both `./scripts/deploy_backend.sh` and `./scripts/deploy_frontend.sh`.
 - **Docs-only or deploy-script-only changes**: do not run a production deploy unless requested; verify script edits with `bash -n` and `--dry-run`.
 - **Infrastructure / destructive commands still require explicit user confirmation**: do not run `scripts/deploy.sh`, `scripts/destroy.sh`, `terraform apply`, or `terraform destroy` unless the user explicitly asks.
+- **Live streaming setup (not in Terraform)**: production is served by the REST API behind `api.ai-chat.pp.ua`, not the HTTP API in `terraform/`. To stream replies, `twin-prod-api` uses handler `run.sh`, the `LambdaAdapterLayerX86` layer, and `AWS_LAMBDA_EXEC_WRAPPER=/opt/bootstrap`, `AWS_LWA_INVOKE_MODE=response_stream`, `AWS_LWA_PORT=8000`; its REST integrations use `response-streaming-invocations` with `responseTransferMode: STREAM`. These must change together: with only one side switched, every request fails. Applying Terraform to `twin-prod-api` would undo the Lambda side.
 - **Resource naming note**: `.env` may set `PROJECT_NAME=ai-twin`, while live deployed production resources use the `twin-prod-*` prefix (`twin-prod-api`, `twin-prod-frontend-<account_id>` in `ap-south-1`). Both deploy scripts default to `twin` and support explicit env overrides.
 - Do not commit local `.env`, `frontend/.env.production`, Terraform state, `terraform/terraform.tfvars`, or AWS credentials.
 

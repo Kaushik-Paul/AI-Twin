@@ -120,6 +120,7 @@ resource "aws_iam_role_policy_attachment" "lambda_s3" {
 }
 
 # Lambda function
+# The live twin-prod-api streams through a different handler, layer and REST API. See AGENTS.md before applying.
 resource "aws_lambda_function" "api" {
   filename         = "${path.module}/../backend/lambda-deployment.zip"
   function_name    = "${local.name_prefix}-api"

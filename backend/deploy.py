@@ -65,6 +65,7 @@ def main():
     # Copy the Lambda entrypoint
     if os.path.exists("lambda_handler.py"):
         shutil.copy2("lambda_handler.py", "lambda-package/")
+    shutil.copy2("run.sh", "lambda-package/")
 
     # Copy data directory under backend so ../data paths from backend/main resolve
     if os.path.exists("data"):
