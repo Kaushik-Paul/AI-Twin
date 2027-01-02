@@ -8,7 +8,7 @@ import httpx
 
 from .constants import (
     GITHUB_CACHE_TTL_SECONDS,
-    GITHUB_HIDDEN_REPOS,
+    GITHUB_PROJECT_REPOS,
     GITHUB_REPOS_URL,
     GITHUB_TIMEOUT_SECONDS,
     PROJECTS_PAGE_URL,
@@ -27,10 +27,10 @@ _cached_at = 0.0
 
 
 def format_projects(repos: List[Dict[str, Any]]) -> str:
-    """Own repos with a description and a live demo, which leaves out forks and practice code."""
+    """Details for the projects featured on the projects website."""
     lines = []
     for repo in repos:
-        if repo.get("fork") or repo.get("archived") or repo.get("name") in GITHUB_HIDDEN_REPOS:
+        if repo.get("name") not in GITHUB_PROJECT_REPOS:
             continue
         if not repo.get("description") or not repo.get("homepage"):
             continue

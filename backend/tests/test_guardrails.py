@@ -68,23 +68,21 @@ class VisitorMessageTests(unittest.TestCase):
 
 
 class GithubProjectTests(unittest.TestCase):
-    def test_only_own_projects_with_a_demo(self):
+    def test_only_featured_projects_with_a_demo(self):
         base = {
-            "name": "Shown", "fork": False, "archived": False, "description": "An app.",
-            "homepage": "https://demo.example", "language": "Python",
-            "html_url": "https://github.com/x/Shown", "pushed_at": "2027-01-02T00:00:00Z",
+            "name": "AI-Twin", "description": "An app.", "homepage": "https://demo.example",
+            "language": "Python", "html_url": "https://github.com/x/AI-Twin",
+            "pushed_at": "2027-01-02T00:00:00Z",
         }
         hidden = [
-            {**base, "name": "Fork", "fork": True},
-            {**base, "name": "Old", "archived": True},
-            {**base, "name": "NoDemo", "homepage": ""},
-            {**base, "name": "NoText", "description": None},
-            {**base, "name": "Striver-Sheet"},
+            {**base, "name": "Huggingface-File-Manager"},
+            {**base, "name": "Some-Tutorial"},
+            {**base, "name": "Stock-Picker", "homepage": ""},
+            {**base, "name": "alex-agent", "description": None},
         ]
         lines = format_projects([base, *hidden]).splitlines()
         self.assertEqual(len(lines), 1)
         self.assertIn("https://demo.example", lines[0])
-
 
     def test_garbled_project_links_are_repaired(self):
         listing = (
