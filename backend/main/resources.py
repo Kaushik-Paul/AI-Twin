@@ -76,28 +76,6 @@ def _get_async_http_client() -> httpx.AsyncClient:
     return _async_http_client
 
 
-def _refresh_resume_sync() -> _ResumeSnapshot:
-    global _resume_cache
-    if _is_cache_fresh(_resume_cache):
-        return _resume_cache
-
-    try:
-        response = httpx.get(
-            RESUME_URL,
-            timeout=RESUME_FETCH_TIMEOUT_SECONDS,
-            follow_redirects=True,
-        )
-        response.raise_for_status()
-        _resume_cache = _build_snapshot(response.content)
-        logger.info("Refreshed resume cache from GCS (%d bytes)", len(response.content))
-        return _resume_cache
-    except Exception as exc:
-        if _resume_cache is not None:
-            logger.warning("Failed to refresh resume from GCS; serving stale cache: %s", exc)
-            return _resume_cache
-        raise
-
-
 async def _refresh_resume_async() -> _ResumeSnapshot:
     global _resume_cache
     if _is_cache_fresh(_resume_cache):
@@ -117,17 +95,8 @@ async def _refresh_resume_async() -> _ResumeSnapshot:
         raise
 
 
-def get_resume_text() -> str:
-    """Return cached resume text fetched from GCS (1-hour TTL)."""
-    try:
-        return _refresh_resume_sync().text
-    except Exception as exc:
-        logger.error("Failed to fetch resume text from GCS: %s", exc)
-        return "Resume not available"
-
-
 async def get_resume_text_async() -> str:
-    """Async variant of get_resume_text sharing the same 1-hour GCS cache."""
+    """Return cached resume text fetched from GCS (1-hour TTL)."""
     try:
         return (await _refresh_resume_async()).text
     except Exception as exc:

@@ -16,13 +16,21 @@ logger.setLevel(logging.INFO)
 from .chat_agents import chat_agent
 from .context import ChatPrompt
 from .conversation import load_conversation, save_conversation
-from .evaluation import ChatEvaluation
+from .guardrails import (
+    MAX_MESSAGE_CHARS,
+    MESSAGE_TOO_LONG_REPLY,
+    ChatContext,
+    OutputGuard,
+    build_model_input,
+    replacement_reply,
+)
 from .model_client import active_chat_model_name
 
 # Load environment variables
 load_dotenv(override=True)
 
 model_name = active_chat_model_name()
+output_guard = OutputGuard(ChatPrompt.instructions())
 app = FastAPI()
 USE_S3 = os.getenv("USE_S3", "false").lower() == "true"
 
@@ -66,7 +74,7 @@ async def health_check():
         "message": "AI Digital Twin of Kaushik Paul",
         "status": "healthy",
         "memory_enabled": True,
-        "response": "Every response is evaluated for accuracy and appropriateness."
+        "response": "Responses are protected by input, tool and output guardrails."
     }
 
 
@@ -82,61 +90,46 @@ async def chat(request: ChatRequest, x_api_key: str = Header(None, alias="x-api-
         # Generate session ID if not provided
         session_id = request.session_id or str(uuid.uuid4())
 
+        if len(request.message) > MAX_MESSAGE_CHARS:
+            return ChatResponse(response=MESSAGE_TOO_LONG_REPLY, session_id=session_id)
+
         # Load conversation history
         conversation = load_conversation(session_id)
 
-        evaluate_response = ChatEvaluation()
-
-        history_text = json.dumps(conversation, ensure_ascii=False)
-        input_parts = [
-            "Here is the prior conversation as a JSON array of messages:",
-            history_text,
-            "Each message has 'role' and 'content' fields.",
-            "Here is the user's latest message:",
-            request.message,
-            "Respond to the user's latest message as the digital twin, using your tools when appropriate.",
-        ]
-        agent_input = "\n\n".join(input_parts)
+        chat_context = ChatContext.from_conversation(conversation, request.message)
 
         try:
             agent_result = await Runner.run(
                 chat_agent,
-                input=agent_input,
+                input=build_model_input(conversation, request.message),
+                context=chat_context,
             )
         except Exception as e:
             logger.error("Agent runner failed for session_id=%s: %s", session_id, str(e))
             raise HTTPException(status_code=500, detail="Something went wrong while processing your request")
 
-        assistant_response = agent_result.final_output
+        assistant_response = agent_result.final_output or ""
         if isinstance(assistant_response, dict):
             assistant_response = json.dumps(assistant_response, ensure_ascii=False)
         elif not isinstance(assistant_response, str):
             assistant_response = str(assistant_response)
 
-        try:
-            evaluation = evaluate_response.evaluate(assistant_response, request.message, conversation)
-        except Exception as e:
-            logger.error("Evaluation failed for session_id=%s: %s", session_id, str(e))
-            raise HTTPException(status_code=500, detail="Something went wrong while processing your request")
-
-        if not evaluation.is_acceptable:
-            logger.info("Evaluation rejected for session_id=%s, feedback=%s", session_id, evaluation.feedback)
-            try:
-                assistant_response = evaluate_response.rerun(ChatPrompt.prompt(), assistant_response, request.message, conversation, evaluation.feedback)
-            except Exception as e:
-                logger.error("Evaluation rerun failed for session_id=%s: %s", session_id, str(e))
-                raise HTTPException(status_code=500, detail="Something went wrong while processing your request")
+        violation = output_guard.violation(assistant_response)
+        if violation:
+            logger.warning("Reply blocked for session_id=%s, reason=%s", session_id, violation)
+            assistant_response = replacement_reply(violation, chat_context)
 
         conversation.append(
             {"role": "user", "content": request.message, "timestamp": datetime.now().isoformat()}
         )
-        conversation.append(
-            {
-                "role": "assistant",
-                "content": assistant_response,
-                "timestamp": datetime.now().isoformat(),
-            }
-        )
+        assistant_entry = {
+            "role": "assistant",
+            "content": assistant_response,
+            "timestamp": datetime.now().isoformat(),
+        }
+        if chat_context.resume_recipient:
+            assistant_entry["resume_sent_to"] = chat_context.resume_recipient
+        conversation.append(assistant_entry)
 
         # Save conversation
         save_conversation(session_id, conversation)
