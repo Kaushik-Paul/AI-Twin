@@ -1,7 +1,10 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { Send, Bot, User, Sparkles } from 'lucide-react';
+import {
+    Send, Bot, User, Sparkles, FileText, Briefcase, FolderGit2, CalendarClock, MessageSquare,
+    type LucideIcon,
+} from 'lucide-react';
 import MarkdownMessage from './MarkdownMessage';
 
 interface Message {
@@ -14,7 +17,54 @@ interface Message {
 const SUGGESTIONS = [
     "Tell me about your experience",
     "What tech stack do you use?",
-    "What projects have you worked on?",
+    "What are you working on now?",
+];
+
+interface ChatAction {
+    icon: LucideIcon;
+    label: string;
+    description: string;
+    text: string;
+    // Drafts wait in the input for the visitor to finish; the rest are sent right away.
+    isDraft: boolean;
+}
+
+const ACTIONS: ChatAction[] = [
+    {
+        icon: FileText,
+        label: 'Get my resume',
+        description: 'Sent to your email as a PDF',
+        text: 'Please email me your resume at ',
+        isDraft: true,
+    },
+    {
+        icon: Briefcase,
+        label: 'Check job fit',
+        description: 'Paste a job description',
+        text: 'How well do you fit this role?\n\n',
+        isDraft: true,
+    },
+    {
+        icon: FolderGit2,
+        label: 'See live projects',
+        description: 'Demos and source code',
+        text: 'Show me your live projects',
+        isDraft: false,
+    },
+    {
+        icon: CalendarClock,
+        label: 'Set up a call',
+        description: 'Share a few times that suit you',
+        text: "I'd like to set up a call",
+        isDraft: false,
+    },
+    {
+        icon: MessageSquare,
+        label: 'Leave a message',
+        description: 'Goes straight to my inbox',
+        text: 'Please pass this message on to Kaushik: ',
+        isDraft: true,
+    },
 ];
 
 export default function Twin() {
@@ -24,7 +74,7 @@ export default function Twin() {
     const [sessionId, setSessionId] = useState<string>('');
     const [warmupDone, setWarmupDone] = useState(false);
     const messagesEndRef = useRef<HTMLDivElement>(null);
-    const inputRef = useRef<HTMLInputElement>(null);
+    const inputRef = useRef<HTMLTextAreaElement>(null);
 
     const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -50,8 +100,32 @@ export default function Twin() {
     }, []);
 
     useEffect(() => {
-        scrollToBottom();
+        if (messages.length > 0) scrollToBottom();
     }, [messages]);
+
+    useEffect(() => {
+        // Grow with the text, up to the max height set in CSS
+        const field = inputRef.current;
+        if (!field) return;
+        field.style.height = 'auto';
+        field.style.height = `${field.scrollHeight}px`;
+    }, [input]);
+
+    const runAction = (action: ChatAction) => {
+        if (!action.isDraft) {
+            sendMessage(action.text);
+            return;
+        }
+        // Keep anything already typed, such as a job description pasted first
+        const typed = ACTIONS.some((a) => a.text.trim() === input.trim()) ? '' : input;
+        const draft = typed.startsWith(action.text) ? typed : action.text + typed;
+        setInput(draft);
+        setTimeout(() => {
+            const field = inputRef.current;
+            field?.focus();
+            field?.setSelectionRange(draft.length, draft.length);
+        }, 0);
+    };
 
     const sendMessage = async (overrideInput?: string) => {
         const messageText = overrideInput ?? input;
@@ -65,7 +139,8 @@ export default function Twin() {
         };
 
         setMessages(prev => [...prev, userMessage]);
-        setInput('');
+        // A one-tap action must not discard a half-written message
+        if (overrideInput === undefined) setInput('');
         setIsLoading(true);
 
         try {
@@ -117,7 +192,7 @@ export default function Twin() {
     };
 
     const handleKeyPress = (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter' && !e.shiftKey && warmupDone) {
+        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && warmupDone) {
             e.preventDefault();
             sendMessage();
         }
@@ -164,9 +239,9 @@ export default function Twin() {
             <div className="flex-1 overflow-y-auto px-4 py-6 space-y-5 sm:px-6">
                 {/* Empty State */}
                 {messages.length === 0 && (
-                    <div className="flex flex-col items-center justify-center h-full gap-6 select-none">
+                    <div className="flex flex-col items-center justify-center min-h-full gap-4 sm:gap-6 select-none">
                         {/* Floating icon with glow ring */}
-                        <div className="relative animate-float">
+                        <div className="relative animate-float hidden sm:block">
                             <div
                                 className="absolute inset-0 rounded-full animate-glow-ring"
                                 style={{
@@ -187,12 +262,12 @@ export default function Twin() {
                                 Hello! I&apos;m Kaushik&apos;s Digital Twin
                             </p>
                             <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-                                Ask me anything about my career, projects, or tech stack
+                                Ask about my work, or pick something I can do for you
                             </p>
                         </div>
 
                         {/* Suggestion Chips */}
-                        <div className="flex flex-wrap justify-center gap-2 max-w-md">
+                        <div className="flex flex-wrap justify-center gap-2 max-w-2xl">
                             {SUGGESTIONS.map((s) => (
                                 <button
                                     key={s}
@@ -202,6 +277,28 @@ export default function Twin() {
                                     disabled={!warmupDone || isLoading}
                                 >
                                     {s}
+                                </button>
+                            ))}
+                        </div>
+
+                        {/* Things the twin can do */}
+                        <div className="grid grid-cols-2 gap-2 w-full max-w-lg">
+                            {ACTIONS.map((action) => (
+                                <button
+                                    key={action.label}
+                                    className="suggestion-chip action-card flex items-center gap-2.5 sm:gap-3 px-3 sm:px-3.5 py-2.5 rounded-xl text-left"
+                                    onClick={() => runAction(action)}
+                                    disabled={isLoading || (!action.isDraft && !warmupDone)}
+                                >
+                                    <action.icon className="w-4 h-4 flex-shrink-0" style={{ color: 'var(--accent)' }} />
+                                    <span>
+                                        <span className="block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                                            {action.label}
+                                        </span>
+                                        <span className="hidden min-[420px]:block text-xs" style={{ color: 'var(--text-muted)' }}>
+                                            {action.description}
+                                        </span>
+                                    </span>
                                 </button>
                             ))}
                         </div>
@@ -228,7 +325,7 @@ export default function Twin() {
                         )}
 
                         <div
-                            className={`max-w-[75%] rounded-2xl px-4 py-3 ${message.role === 'user' ? 'message-user' : 'message-bot'
+                            className={`max-w-[75%] min-w-0 rounded-2xl px-4 py-3 ${message.role === 'user' ? 'message-user' : 'message-bot'
                                 }`}
                         >
                             {message.role === 'assistant' ? (
@@ -237,7 +334,7 @@ export default function Twin() {
                                 </div>
                             ) : (
                                 <p
-                                    className="whitespace-pre-wrap text-[0.9375rem] leading-relaxed"
+                                    className="whitespace-pre-wrap break-words text-[0.9375rem] leading-relaxed"
                                     style={{ color: 'var(--text-primary)' }}
                                 >
                                     {message.content}
@@ -303,21 +400,40 @@ export default function Twin() {
                 className="px-4 py-4 sm:px-6"
                 style={{ borderTop: '1px solid var(--border-subtle)' }}
             >
+                {/* Keep the actions in reach once the welcome screen is gone */}
+                {messages.length > 0 && (
+                    <div className="action-row flex gap-2 max-w-4xl mx-auto mb-3 overflow-x-auto">
+                        {ACTIONS.map((action) => (
+                            <button
+                                key={action.label}
+                                className="suggestion-chip flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs whitespace-nowrap flex-shrink-0"
+                                style={{ color: 'var(--text-secondary)' }}
+                                title={action.description}
+                                onClick={() => runAction(action)}
+                                disabled={isLoading}
+                            >
+                                <action.icon className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                                {action.label}
+                            </button>
+                        ))}
+                    </div>
+                )}
                 <div
-                    className="flex gap-3 items-center max-w-4xl mx-auto rounded-2xl px-4 py-2"
+                    className="flex gap-3 items-end max-w-4xl mx-auto rounded-2xl px-4 py-2"
                     style={{
                         background: 'var(--input-wrapper-bg)',
                         border: '1px solid var(--border-default)',
                     }}
                 >
-                    <input
+                    <textarea
                         ref={inputRef}
-                        type="text"
+                        rows={1}
+                        aria-label="Message"
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
                         onKeyDown={handleKeyPress}
                         placeholder={warmupDone ? "Ask me anything..." : "Warming up, please wait..."}
-                        className="flex-1 bg-transparent outline-none text-[0.9375rem] placeholder:opacity-40"
+                        className="flex-1 min-w-0 max-h-40 py-1.5 resize-none bg-transparent outline-none text-[0.9375rem] leading-normal placeholder:opacity-40"
                         style={{ color: 'var(--text-primary)' }}
                         disabled={isLoading}
                         autoFocus
