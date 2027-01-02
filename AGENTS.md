@@ -10,7 +10,7 @@ Guidance for coding agents working in this repository.
 - `backend/`: Python 3.12 FastAPI app managed with `uv`.
   - `backend/main/server.py` defines the FastAPI routes (`/`, `/health`, `/chat`, `/conversation/{session_id}`).
   - `backend/lambda_handler.py` wraps the app for AWS Lambda via Mangum (`backend.main.server`).
-  - `backend/main/chat_agents.py`, `backend/main/context.py`, `backend/main/evaluation.py`, and `backend/main/model_client.py` implement the agent, prompts, evaluator/rerun loop, and OpenAI-compatible model clients.
+  - `backend/main/chat_agents.py`, `backend/main/context.py`, `backend/main/guardrails.py`, and `backend/main/model_client.py` implement the agent, prompts, input/tool/output guardrails, and the OpenAI-compatible model client.
   - `backend/main/conversation.py`, `backend/main/resources.py`, `backend/main/email_sender.py`, and `backend/main/constants.py` handle S3/local memory, profile loading, and Mailjet notifications/resume delivery.
   - `backend/data/` holds user-owned profile source files (`resume.pdf`, `linkedin.pdf`, `summary.txt`, `style.txt`, `facts.json`).
 - `memory/`: local conversation memory. Keep only `memory/.gitkeep` tracked.
@@ -100,7 +100,6 @@ NEXT_PUBLIC_HEALTH_ENDPOINT_API_KEY=local-dev
 For local backend development, configure a root `.env` (see `.env.example`) or shell variables:
 
 - Chat model: `BASE_URL`, `API_KEY`, `MODEL`
-- Evaluator model: `EVALUATOR_BASE_URL`, `EVALUATOR_API_KEY`, `EVALUATOR_MODEL`
 - Runtime: `CORS_ORIGINS=http://localhost:3000`, `CHECK_CHAT_API_KEY=false`, `USE_S3=false`
 - Mailjet tools (optional locally unless testing email/resume tools): `MAILJET_API_KEY`, `MAILJET_API_SECRET`, `MAILJET_FROM_EMAIL`, `MAILJET_TO_EMAIL`
 
@@ -124,6 +123,7 @@ npm run build
 # Backend syntax/import sanity (keeps repo free of __pycache__)
 cd backend
 PYTHONPYCACHEPREFIX=/tmp/ai-twin-pycache uv run python -m compileall -q main lambda_handler.py deploy.py
+PYTHONPYCACHEPREFIX=/tmp/ai-twin-pycache uv run python -m unittest discover -s tests -t .
 ```
 
 ```bash
@@ -156,7 +156,7 @@ Use `terraform validate` only after `terraform init` has been run for the intend
 
 - Do not invent facts about Kaushik. Update `backend/data/facts.json`, `summary.txt`, `style.txt`, `resume.pdf`, or `linkedin.pdf` only when the user explicitly provides new profile information.
 - Keep tool behavior aligned with `backend/main/chat_agents.py` and `backend/main/email_sender.py`: contact capture and unknown-question logging use Mailjet, and resume delivery fetches `RESUME_URL` (`backend/main/constants.py`) and sends the PDF via Mailjet.
-- If you change prompts in `backend/main/context.py`, review `backend/main/evaluation.py` so evaluator expectations and guardrails stay consistent.
+- If you change prompts in `backend/main/context.py`, review `backend/main/guardrails.py` so the tool limits and output checks stay consistent, and keep profile data out of `ChatPrompt.instructions()` because the output guard blocks replies that quote it.
 - Avoid logging secrets, API keys, email credentials, or private user conversation content beyond existing conversation memory behavior.
 
 ## General Coding Style

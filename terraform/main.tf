@@ -140,9 +140,6 @@ resource "aws_lambda_function" "api" {
       BASE_URL              = var.base_url
       API_KEY               = var.api_key
       MODEL                 = var.model
-      EVALUATOR_BASE_URL    = var.evaluator_base_url
-      EVALUATOR_API_KEY     = var.evaluator_api_key
-      EVALUATOR_MODEL       = var.evaluator_model
       MAILJET_API_KEY       = var.mailjet_api_key
       MAILJET_API_SECRET    = var.mailjet_api_secret
       MAILJET_FROM_EMAIL    = var.mailjet_from_email

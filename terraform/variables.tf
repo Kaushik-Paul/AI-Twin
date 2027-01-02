@@ -68,22 +68,6 @@ variable "model" {
   type        = string
 }
 
-variable "evaluator_base_url" {
-  description = "OpenAI-compatible base URL for the evaluator model"
-  type        = string
-}
-
-variable "evaluator_api_key" {
-  description = "API key for the evaluator model endpoint"
-  type        = string
-  sensitive   = true
-}
-
-variable "evaluator_model" {
-  description = "Evaluator model ID"
-  type        = string
-}
-
 variable "mailjet_api_key" {
   description = "Mailjet API key"
   type        = string

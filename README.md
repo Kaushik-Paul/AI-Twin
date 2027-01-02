@@ -10,7 +10,7 @@ An AI-powered digital twin that represents Kaushik Paul in conversations. Users 
 - **Live Demo**: http://projects.kaushikpaul.co.in/ai-chat
 - **Backend**: FastAPI on AWS Lambda (via API Gateway + Terraform)
 - **Frontend**: Next.js static export on S3 + CloudFront
-- **AI Models**: any OpenAI-compatible chat and evaluator endpoints
+- **AI Models**: any OpenAI-compatible chat endpoint
 
 ---
 
@@ -21,7 +21,7 @@ An AI-powered digital twin that represents Kaushik Paul in conversations. Users 
 - [x] **Tool-based follow-up capture**: when a visitor shares an email or clearly asks to stay in touch, the agent uses tools to trigger a Mailjet-backed notification so potential recruiters/clients can easily follow up.
 - [x] **Automated Resume Delivery**: if a user expresses interest in my resume, the agent asks for their email address and automatically sends it as a PDF attachment via Mailjet.
 - [x] **Unanswered-question logging**: whenever the agent cannot confidently answer a question from the provided context, it uses a tool to log that question so it can be reviewed and addressed later.
-- **Response judge & guardrails**: a separate evaluator model reviews the latest answer to detect prompt hijacking, hallucinations, off-topic or unprofessional replies, and can trigger a rerun with feedback to keep the twin on-brand and safe.
+- **Guardrails without a second LLM call**: visitor text stays in its own role, tools only email addresses the visitor typed (one resume per message, three per conversation), and every reply is checked in code for instruction leaks and broken tool output. See `backend/main/guardrails.py`.
 - **Production-ready infra** with Terraform, API keys via API Gateway usage plans
 - **Clean UI** built with Next.js and Tailwind-style classes
 
@@ -50,7 +50,7 @@ An AI-powered digital twin that represents Kaushik Paul in conversations. Users 
 ---
 
 ## Branches & AI Providers
-- **`main` (default)** — connects to separate OpenAI-compatible chat and evaluator endpoints configured entirely through environment variables
+- **`main` (default)** — connects to an OpenAI-compatible chat endpoint configured entirely through environment variables
 - **`aws-bedrock`** — uses Amazon Bedrock
   - Reads `BEDROCK_MODEL_ID` and uses `bedrock-runtime` client
   - Useful for AWS-native deployments where Bedrock access is available
@@ -133,10 +133,7 @@ Open http://localhost:3000 and start chatting.
 ### Root `.env` (read by backend and scripts)
 - `BASE_URL` — OpenAI-compatible base URL for the chat model
 - `API_KEY` — API key for the chat model endpoint
-- `MODEL` — model ID used for chat responses and evaluator-triggered reruns
-- `EVALUATOR_BASE_URL` — OpenAI-compatible base URL for the response evaluator
-- `EVALUATOR_API_KEY` — API key for the evaluator endpoint
-- `EVALUATOR_MODEL` — model ID used to evaluate responses
+- `MODEL` — model ID used for chat responses
 - `CORS_ORIGINS` — comma-separated origins for CORS (e.g., `http://localhost:3000`)
 - `DEFAULT_AWS_REGION` — e.g., `ap-south-1`
 - `PROJECT_NAME` — used in infra naming
@@ -180,7 +177,7 @@ What it does:
 - Builds the Next.js site and uploads to the frontend S3 bucket
 - Prints CloudFront and API Gateway URLs
 
-The script reads `.env` and passes `BASE_URL`, `API_KEY`, `MODEL`, `EVALUATOR_BASE_URL`, `EVALUATOR_API_KEY`, and `EVALUATOR_MODEL` to Terraform as `TF_VAR_*` values.
+The script reads `.env` and passes `BASE_URL`, `API_KEY`, and `MODEL` to Terraform as `TF_VAR_*` values.
 
 > The deploy script invokes `uv run backend/deploy.py`. Ensure `uv` is installed and on PATH (see Prerequisites).
 
@@ -203,9 +200,6 @@ The project includes a GitHub Actions workflow (`.github/workflows/deploy.yml`) 
 - `BASE_URL`: OpenAI-compatible base URL for the chat model
 - `API_KEY`: API key for the chat model endpoint
 - `MODEL`: Chat model ID
-- `EVALUATOR_BASE_URL`: OpenAI-compatible base URL for the evaluator
-- `EVALUATOR_API_KEY`: API key for the evaluator endpoint
-- `EVALUATOR_MODEL`: Evaluator model ID
 - `BEDROCK_MODEL_ID`: (Optional) For aws-bedrock branch deployments
 
 **Workflow Steps:**
@@ -241,7 +235,7 @@ Cleans S3 buckets, and runs `terraform destroy` for the workspace.
 **Key Features**:
 - **Frontend**: Modern React with TypeScript and responsive design
 - **Backend**: Serverless FastAPI with Lambda support
-- **AI**: Independently configurable OpenAI-compatible chat and evaluator endpoints, plus Bedrock on the aws-bedrock branch
+- **AI**: Configurable OpenAI-compatible chat endpoint, plus Bedrock on the aws-bedrock branch
 - **Infrastructure**: Fully automated IaC with Terraform
 - **CI/CD**: GitHub Actions for automated testing and deployment
 
@@ -321,7 +315,7 @@ Cleans S3 buckets, and runs `terraform destroy` for the workspace.
 
 - **Model access**:
   - Verify both base URLs expose OpenAI-compatible chat completions APIs
-  - Verify `API_KEY`/`MODEL` and `EVALUATOR_API_KEY`/`EVALUATOR_MODEL` are valid for their respective endpoints
+  - Verify `API_KEY` and `MODEL` are valid for the chat endpoint
   - **Bedrock**: Confirm `BEDROCK_MODEL_ID` is correct and IAM roles have `bedrock:InvokeModel` permission
 
 - **Terraform state issues**:
