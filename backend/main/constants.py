@@ -12,5 +12,21 @@ PROJECTS_PAGE_URL = "https://projects.kaushikpaul.co.in/"
 GITHUB_REPOS_URL = "https://api.github.com/users/Kaushik-Paul/repos?per_page=100&sort=pushed"
 GITHUB_CACHE_TTL_SECONDS = 3600
 GITHUB_TIMEOUT_SECONDS = 5.0
-# Course material and a private app that would pass the "has a live demo" filter.
-GITHUB_HIDDEN_REPOS = {"Striver-Sheet", "Spring-Microservices", "Open-WebUi-Huggingface"}
+# Keep in step with the projects on PROJECTS_PAGE_URL. HF Drive is left out because its demo is paused.
+GITHUB_PROJECT_REPOS = {
+    "AI-Agentic-Coder",
+    "AI-Twin",
+    "Auto-AI-Agents-Creator",
+    "Career-Conversation",
+    "Cyber-Security-Agent",
+    "Dlp-Video-Downloader",
+    "Healthcare-Saas",
+    "Manga-Colorization",
+    "Manga-Translator-OCR",
+    "Media-Toolbox",
+    "Price-Is-Right",
+    "Stock-Market-Portfolio-Manager",
+    "Stock-Picker",
+    "alex-agent",
+    "janitorai-voice-studio",
+}
