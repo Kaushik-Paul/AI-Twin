@@ -129,6 +129,7 @@ resource "aws_lambda_function" "api" {
   runtime          = "python3.12"
   architectures    = ["x86_64"]
   timeout          = var.lambda_timeout
+  memory_size      = var.lambda_memory_size
   tags             = local.common_tags
 
   environment {
