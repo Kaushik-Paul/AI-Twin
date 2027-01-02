@@ -155,7 +155,7 @@ Use `terraform validate` only after `terraform init` has been run for the intend
 ## Agent And Prompt Safety
 
 - Do not invent facts about Kaushik. Update `backend/data/facts.json`, `summary.txt`, `style.txt`, `resume.pdf`, or `linkedin.pdf` only when the user explicitly provides new profile information.
-- Keep tool behavior aligned with `backend/main/chat_agents.py` and `backend/main/email_sender.py`: contact capture and unknown-question logging use Mailjet, and resume delivery fetches `RESUME_URL` (`backend/main/constants.py`) and sends the PDF via Mailjet.
+- Keep tool behavior aligned with `backend/main/chat_agents.py` and `backend/main/email_sender.py`: contact capture, visitor messages and unknown-question logging use Mailjet, `backend/main/github_projects.py` lists public repos (1-hour cache), and resume delivery fetches `RESUME_URL` (`backend/main/constants.py`) and sends the PDF via Mailjet.
 - If you change prompts in `backend/main/context.py`, review `backend/main/guardrails.py` so the tool limits and output checks stay consistent, and keep profile data out of `ChatPrompt.instructions()` because the output guard blocks replies that quote it.
 - Avoid logging secrets, API keys, email credentials, or private user conversation content beyond existing conversation memory behavior.
 

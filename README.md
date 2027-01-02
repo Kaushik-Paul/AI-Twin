@@ -21,6 +21,9 @@ An AI-powered digital twin that represents Kaushik Paul in conversations. Users 
 - [x] **Tool-based follow-up capture**: when a visitor shares an email or clearly asks to stay in touch, the agent uses tools to trigger a Mailjet-backed notification so potential recruiters/clients can easily follow up.
 - [x] **Automated Resume Delivery**: if a user expresses interest in my resume, the agent asks for their email address and automatically sends it as a PDF attachment via Mailjet.
 - [x] **Unanswered-question logging**: whenever the agent cannot confidently answer a question from the provided context, it uses a tool to log that question so it can be reviewed and addressed later.
+- **Job fit check**: paste a job description and get a short, honest verdict with matches and gaps.
+- **Live GitHub projects**: lists current repos that have a description and a demo link. Hide one with `GITHUB_HIDDEN_REPOS` in `backend/main/constants.py`.
+- **Calls and messages**: visitors can leave a message or request a call, which arrives by email with their address as reply-to. Set `BOOKING_URL` in `backend/main/constants.py` to share a Cal.com or Calendly link instead.
 - **Guardrails without a second LLM call**: visitor text stays in its own role, tools only email addresses the visitor typed (one resume per message, three per conversation), hidden characters and fake model tokens are stripped, and every reply is checked in code for instruction leaks (including encoded ones), broken tool output, and claims about emails that were never sent. A bad reply gets one retry with tools, then a safe fallback. See `backend/main/guardrails.py`.
 - **Production-ready infra** with Terraform, API keys via API Gateway usage plans
 - **Clean UI** built with Next.js and Tailwind-style classes

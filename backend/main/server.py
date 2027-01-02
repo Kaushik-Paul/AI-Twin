@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException, Header, Path
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+import asyncio
 import os
 import logging
 from dotenv import load_dotenv
@@ -16,6 +17,7 @@ logger.setLevel(logging.INFO)
 from .chat_agents import chat_agent
 from .context import ChatPrompt
 from .conversation import load_conversation, save_conversation
+from .github_projects import repair_project_links, warm_projects
 from .guardrails import (
     MAX_MESSAGE_CHARS,
     MESSAGE_TOO_LONG_REPLY,
@@ -83,8 +85,8 @@ async def root():
 
 @app.get("/health")
 async def health_check():
-    # The UI calls this on page load, so the first chat finds the resume already cached.
-    await get_resume_text_async()
+    # The UI calls this on page load, so the first chat finds these already cached.
+    await asyncio.gather(get_resume_text_async(), warm_projects())
     return {
         "message": "AI Digital Twin of Kaushik Paul",
         "status": "healthy",
@@ -132,6 +134,7 @@ async def chat(request: ChatRequest, x_api_key: str = Header(None, alias="x-api-
         if violation and not is_acceptable_after_retry(violation):
             logger.warning("Reply blocked for session_id=%s, reason=%s", session_id, violation)
             assistant_response = replacement_reply(violation, chat_context)
+        assistant_response = repair_project_links(assistant_response)
 
         conversation.append(
             {"role": "user", "content": message, "timestamp": datetime.now().isoformat()}
@@ -145,6 +148,8 @@ async def chat(request: ChatRequest, x_api_key: str = Header(None, alias="x-api-
             assistant_entry["resume_sent_to"] = chat_context.resume_recipient
         if chat_context.owner_notified:
             assistant_entry["owner_notified"] = True
+        if chat_context.visitor_message_sent:
+            assistant_entry["visitor_message_sent"] = True
         conversation.append(assistant_entry)
 
         # Save conversation
