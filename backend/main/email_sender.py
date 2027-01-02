@@ -104,7 +104,12 @@ class MailJetEmail:
 
         return response_json
 
-    async def send_email(self, message: str) -> dict[str, Any]:
+    async def send_email(
+        self,
+        message: str,
+        subject: str = "Notification from AI Twin",
+        reply_to: Optional[str] = None,
+    ) -> dict[str, Any]:
         """Send a plain-text notification email to the AI twin owner."""
         api_key, api_secret, from_email, to_email = self._load_config(require_to_email=True)
 
@@ -121,16 +126,29 @@ class MailJetEmail:
                             "Name": "Ai Twin Owner",
                         }
                     ],
-                    "Subject": "Notification from AI Twin",
+                    "Subject": subject,
                     "TextPart": message,
                 }
             ]
         }
+        if reply_to:
+            data["Messages"][0]["ReplyTo"] = {"Email": _validate_email(reply_to, "reply-to email")}
         response_json = await self._send_payload(data, api_key, api_secret)
         return {
             "status": "success",
             "response": response_json,
         }
+
+    async def send_visitor_message(
+        self, message: str, name: str = "not provided", email: Optional[str] = None
+    ) -> dict[str, str]:
+        await self.send_email(
+            f"A visitor left you a message in the AI Twin chat.\n\nName: {name}\n"
+            f"Email: {email or 'not provided'}\n\n{message}",
+            subject="Visitor message via AI Twin",
+            reply_to=email,
+        )
+        return {"sent": "ok"}
 
     async def record_user_details(
         self, email: str, name: str = "not provided", notes: str = "not provided"

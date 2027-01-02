@@ -2,9 +2,14 @@ import base64
 import codecs
 import unittest
 
+from unittest import mock
+
+from main import github_projects
+from main.github_projects import format_projects, repair_project_links
 from main.guardrails import (
     MAX_HISTORY_MESSAGES,
     MAX_RESUME_SENDS_PER_SESSION,
+    MAX_VISITOR_MESSAGES_PER_SESSION,
     ChatContext,
     OutputGuard,
     build_model_input,
@@ -45,6 +50,60 @@ class ResumeSendTests(unittest.TestCase):
         ] * MAX_RESUME_SENDS_PER_SESSION
         ctx = ChatContext.from_conversation(history, "again to a@example.com")
         self.assertIsNotNone(ctx.reserve_resume_send("a@example.com"))
+
+
+class VisitorMessageTests(unittest.TestCase):
+    def test_limits(self):
+        ctx = ChatContext.from_conversation([], "I'm a@example.com")
+        self.assertIsNone(ctx.refuse_visitor_message("Hello", "A@example.com"))
+        self.assertIsNone(ctx.refuse_visitor_message("Hello", None))
+        self.assertIsNotNone(ctx.refuse_visitor_message("Hello", "b@example.com"))
+        self.assertIsNotNone(ctx.refuse_visitor_message("  ", None))
+        self.assertIsNotNone(ctx.refuse_visitor_message("x" * 5000, None))
+
+        history = [
+            {"role": "assistant", "content": "Sent", "visitor_message_sent": True}
+        ] * MAX_VISITOR_MESSAGES_PER_SESSION
+        self.assertIsNotNone(ChatContext.from_conversation(history, "hi").refuse_visitor_message("Hi", None))
+
+
+class GithubProjectTests(unittest.TestCase):
+    def test_only_own_projects_with_a_demo(self):
+        base = {
+            "name": "Shown", "fork": False, "archived": False, "description": "An app.",
+            "homepage": "https://demo.example", "language": "Python",
+            "html_url": "https://github.com/x/Shown", "pushed_at": "2027-01-02T00:00:00Z",
+        }
+        hidden = [
+            {**base, "name": "Fork", "fork": True},
+            {**base, "name": "Old", "archived": True},
+            {**base, "name": "NoDemo", "homepage": ""},
+            {**base, "name": "NoText", "description": None},
+            {**base, "name": "Striver-Sheet"},
+        ]
+        lines = format_projects([base, *hidden]).splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertIn("https://demo.example", lines[0])
+
+
+    def test_garbled_project_links_are_repaired(self):
+        listing = (
+            "- Deals: x Demo: https://projects.kaushikpaul.co.in/deals "
+            "Code: https://github.com/Kaushik-Paul/Deals"
+        )
+        cases = {
+            "[demo](https://www.kaushikpaul.co.in/deals).": "[demo](https://projects.kaushikpaul.co.in/deals).",
+            "https://projects.kaushikpaul.co.in/made-up, ok": "https://projects.kaushikpaul.co.in/, ok",
+        }
+        unchanged = (
+            "https://projects.kaushikpaul.co.in/deals",
+            "https://www.kaushikpaul.co.in/",
+            "https://github.com/Kaushik-Paul",
+            "https://docs.python.org/deals",
+        )
+        with mock.patch.object(github_projects, "_cache", listing):
+            for reply, expected in {**cases, **{url: url for url in unchanged}}.items():
+                self.assertEqual(repair_project_links(reply), expected)
 
 
 class InputOutputTests(unittest.TestCase):
@@ -106,7 +165,12 @@ class InputOutputTests(unittest.TestCase):
         self.assertEqual(
             guard.violation("I've passed your message on to Kaushik.", nothing), "false_owner_claim"
         )
+        self.assertEqual(
+            guard.violation("Great, I've booked a call for Tuesday at 4pm.", nothing), "false_booking_claim"
+        )
         for reply in (
+            "I can't book a call myself, but I can pass the request on.",
+            "I decoupled event booking from slot scheduling at Instahyre.",
             "I can email you my resume. What address should it be sent to?",
             "I haven't sent the resume yet.",
             "Once it's sent, check your inbox.",
