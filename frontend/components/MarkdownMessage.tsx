@@ -17,6 +17,17 @@ export default function MarkdownMessage({ content }: MarkdownMessageProps) {
         <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
+                // Links keep the chat open; images could load from any address, so show only their text
+                a({ href, children }) {
+                    return (
+                        <a href={href} target="_blank" rel="noopener noreferrer">
+                            {children}
+                        </a>
+                    );
+                },
+                img({ alt }) {
+                    return <>{alt}</>;
+                },
                 code({ inline, className, children, ...rest }: MarkdownCodeProps) {
                     if (inline) {
                         return (

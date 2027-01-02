@@ -274,7 +274,21 @@ body {
   cursor: pointer;
 }
 
-.suggestion-chip:hover {
+.suggestion-chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Five cards: let the last one span the row in the two-column layout */
+.action-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.action-row {
+  scrollbar-width: none;
+}
+
+.suggestion-chip:hover:not(:disabled) {
   background: var(--accent-muted);
   border-color: rgba(16, 185, 129, 0.3);
   color: var(--accent-hover);
