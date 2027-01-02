@@ -29,18 +29,6 @@ if [ -n "$MODEL" ]; then
   export TF_VAR_model="$MODEL"
 fi
 
-if [ -n "$EVALUATOR_BASE_URL" ]; then
-  export TF_VAR_evaluator_base_url="$EVALUATOR_BASE_URL"
-fi
-
-if [ -n "$EVALUATOR_API_KEY" ]; then
-  export TF_VAR_evaluator_api_key="$EVALUATOR_API_KEY"
-fi
-
-if [ -n "$EVALUATOR_MODEL" ]; then
-  export TF_VAR_evaluator_model="$EVALUATOR_MODEL"
-fi
-
 # 1. Build Lambda package
 echo "📦 Building Lambda package..."
 (cd backend && uv run deploy.py)
