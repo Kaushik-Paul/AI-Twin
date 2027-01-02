@@ -25,6 +25,7 @@ from .guardrails import (
     replacement_reply,
 )
 from .model_client import active_chat_model_name
+from .resources import get_resume_text_async
 
 # Load environment variables
 load_dotenv(override=True)
@@ -70,6 +71,8 @@ async def root():
 
 @app.get("/health")
 async def health_check():
+    # The UI calls this on page load, so the first chat finds the resume already cached.
+    await get_resume_text_async()
     return {
         "message": "AI Digital Twin of Kaushik Paul",
         "status": "healthy",
