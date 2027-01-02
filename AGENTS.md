@@ -10,7 +10,7 @@ Guidance for coding agents working in this repository.
 - `backend/`: Python 3.12 FastAPI app managed with `uv`.
   - `backend/main/server.py` defines the FastAPI routes (`/`, `/health`, `/chat`, `/conversation/{session_id}`).
   - `backend/lambda_handler.py` wraps the app for AWS Lambda via Mangum (`backend.main.server`).
-  - `backend/main/chat_agents.py`, `backend/main/context.py`, `backend/main/guardrails.py`, and `backend/main/model_client.py` implement the agent, prompts, input/tool/output guardrails, and the OpenAI-compatible model client.
+  - `backend/main/chat_agents.py`, `backend/main/context.py`, `backend/main/guardrails.py`, `backend/main/replies.py`, and `backend/main/model_client.py` implement the agent, prompts, input/tool/output guardrails, guarded sentence-by-sentence streaming, and the OpenAI-compatible model client.
   - `backend/main/conversation.py`, `backend/main/resources.py`, `backend/main/email_sender.py`, and `backend/main/constants.py` handle S3/local memory, profile loading, and Mailjet notifications/resume delivery.
   - `backend/data/` holds user-owned profile source files (`resume.pdf`, `linkedin.pdf`, `summary.txt`, `style.txt`, `facts.json`).
 - `memory/`: local conversation memory. Keep only `memory/.gitkeep` tracked.

@@ -335,14 +335,18 @@ class OutputGuard:
                 return True
         return False
 
+    def partial_violation(self, text: str, context: ChatContext) -> Optional[str]:
+        """Checks that hold for an unfinished reply, run before any of it is shown."""
+        if _TOOL_MARKUP.search(text):
+            return "tool_markup"
+        if self._leaks(text):
+            return "instruction_leak"
+        return _false_claim(text, context)
+
     def violation(self, reply: str, context: ChatContext) -> Optional[str]:
         if not reply.strip():
             return "empty_reply"
-        if _TOOL_MARKUP.search(reply):
-            return "tool_markup"
-        if self._leaks(reply):
-            return "instruction_leak"
-        return _false_claim(reply, context) or _missed_ability(reply, context)
+        return self.partial_violation(reply, context) or _missed_ability(reply, context)
 
 
 def correction_note(violation: str, context: ChatContext) -> Optional[str]:
