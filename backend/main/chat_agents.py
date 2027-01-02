@@ -46,6 +46,7 @@ async def record_user_details(
             name=name or "not provided",
             notes=notes or "not provided",
         )
+        ctx.context.owner_notified = True
         return "SUCCESS: contact details passed on to Kaushik."
     except Exception as e:
         logger.error("record_user_details failed: %s", str(e))
@@ -62,6 +63,7 @@ async def record_unknown_question(ctx: RunContextWrapper[ChatContext], question:
         return "FAILED: notification limit reached for this message."
     try:
         await send_email_client.record_unknown_question(question)
+        ctx.context.owner_notified = True
         return "SUCCESS: question logged for Kaushik."
     except Exception as e:
         logger.error("record_unknown_question failed: %s", str(e))
@@ -77,6 +79,7 @@ async def _notify_resume_request(
         await send_email_client.record_user_details(
             email=email, name=name or "not provided", notes="Requested the resume via chat"
         )
+        context.owner_notified = True
     except Exception as e:
         logger.error("Resume request notification failed: %s", str(e))
 

@@ -1,6 +1,6 @@
-from fastapi import FastAPI, HTTPException, Header
+from fastapi import FastAPI, HTTPException, Header, Path
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import os
 import logging
 from dotenv import load_dotenv
@@ -19,9 +19,13 @@ from .conversation import load_conversation, save_conversation
 from .guardrails import (
     MAX_MESSAGE_CHARS,
     MESSAGE_TOO_LONG_REPLY,
+    SESSION_ID_PATTERN,
     ChatContext,
     OutputGuard,
     build_model_input,
+    clean_visitor_text,
+    correction_note,
+    is_acceptable_after_retry,
     replacement_reply,
 )
 from .model_client import active_chat_model_name
@@ -52,12 +56,20 @@ app.add_middleware(
 # Request/Response models
 class ChatRequest(BaseModel):
     message: str
-    session_id: Optional[str] = None
+    session_id: Optional[str] = Field(default=None, pattern=SESSION_ID_PATTERN)
 
 
 class ChatResponse(BaseModel):
     response: str
     session_id: str
+
+async def _generate_reply(model_input: list, chat_context: ChatContext) -> str:
+    result = await Runner.run(chat_agent, input=model_input, context=chat_context)
+    reply = result.final_output or ""
+    if isinstance(reply, dict):
+        return json.dumps(reply, ensure_ascii=False)
+    return str(reply)
+
 
 @app.get("/")
 async def root():
@@ -99,31 +111,30 @@ async def chat(request: ChatRequest, x_api_key: str = Header(None, alias="x-api-
         # Load conversation history
         conversation = load_conversation(session_id)
 
-        chat_context = ChatContext.from_conversation(conversation, request.message)
+        message = clean_visitor_text(request.message)
+        chat_context = ChatContext.from_conversation(conversation, message)
+        model_input = build_model_input(conversation, message)
 
         try:
-            agent_result = await Runner.run(
-                chat_agent,
-                input=build_model_input(conversation, request.message),
-                context=chat_context,
-            )
+            assistant_response = await _generate_reply(model_input, chat_context)
+            violation = output_guard.violation(assistant_response, chat_context)
+            note = correction_note(violation, chat_context) if violation else None
+            if note:
+                logger.warning("Reply retried for session_id=%s, reason=%s", session_id, violation)
+                assistant_response = await _generate_reply(
+                    model_input + [{"role": "system", "content": note}], chat_context
+                )
+                violation = output_guard.violation(assistant_response, chat_context)
         except Exception as e:
             logger.error("Agent runner failed for session_id=%s: %s", session_id, str(e))
             raise HTTPException(status_code=500, detail="Something went wrong while processing your request")
 
-        assistant_response = agent_result.final_output or ""
-        if isinstance(assistant_response, dict):
-            assistant_response = json.dumps(assistant_response, ensure_ascii=False)
-        elif not isinstance(assistant_response, str):
-            assistant_response = str(assistant_response)
-
-        violation = output_guard.violation(assistant_response)
-        if violation:
+        if violation and not is_acceptable_after_retry(violation):
             logger.warning("Reply blocked for session_id=%s, reason=%s", session_id, violation)
             assistant_response = replacement_reply(violation, chat_context)
 
         conversation.append(
-            {"role": "user", "content": request.message, "timestamp": datetime.now().isoformat()}
+            {"role": "user", "content": message, "timestamp": datetime.now().isoformat()}
         )
         assistant_entry = {
             "role": "assistant",
@@ -132,6 +143,8 @@ async def chat(request: ChatRequest, x_api_key: str = Header(None, alias="x-api-
         }
         if chat_context.resume_recipient:
             assistant_entry["resume_sent_to"] = chat_context.resume_recipient
+        if chat_context.owner_notified:
+            assistant_entry["owner_notified"] = True
         conversation.append(assistant_entry)
 
         # Save conversation
@@ -147,7 +160,7 @@ async def chat(request: ChatRequest, x_api_key: str = Header(None, alias="x-api-
 
 
 @app.get("/conversation/{session_id}")
-async def get_conversation(session_id: str):
+async def get_conversation(session_id: str = Path(pattern=SESSION_ID_PATTERN)):
     """Retrieve conversation history"""
     try:
         conversation = load_conversation(session_id)
